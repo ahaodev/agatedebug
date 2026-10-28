@@ -1,0 +1,15 @@
+{
+	"fixed": {
+		"file_version": "0.0.1"
+	},
+	"info": {
+		"0409": {
+			"ProductVersion": "0.0.1",
+			"CompanyName": "UGate",
+			"FileDescription": "Android 嵌入式设备调试工具:adb 输入、二维码扫码、串口信号",
+			"LegalCopyright": "(c) 2026, UGate",
+			"ProductName": "UGate Dev Desktop",
+			"Comments": "adb / QR / serial debugging desktop tool"
+		}
+	}
+}

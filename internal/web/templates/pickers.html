@@ -1,0 +1,19 @@
+{{define "devices"}}<select name="serial" aria-label="选择设备">
+  {{- if not .Selected}}<option value="" selected disabled>{{if .Devices}}请选择设备{{else}}未发现设备{{end}}</option>{{end}}
+  {{- $selected := .Selected}}
+  {{- range .Devices}}
+  <option value="{{.Serial}}"{{if eq .Serial $selected}} selected{{end}}{{if not .Ready}} disabled{{end}}>{{.Label}}</option>
+  {{- end}}
+</select>
+{{- if .Error}}<p class="status error">{{.Error}}</p>{{end}}
+{{end}}
+
+{{define "ports"}}<select name="port" aria-label="选择串口">
+  {{- if not .Selected}}<option value="" selected disabled>{{if .Ports}}请选择串口{{else}}未发现串口{{end}}</option>{{end}}
+  {{- $selected := .Selected}}
+  {{- range .Ports}}
+  <option value="{{.Name}}"{{if eq .Name $selected}} selected{{end}}>{{.Label}}</option>
+  {{- end}}
+</select>
+{{- if .Error}}<p class="status error">{{.Error}}</p>{{end}}
+{{end}}

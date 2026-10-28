@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Name=UGate Dev Desktop
+Comment=Android 嵌入式设备调试工具:adb 输入、二维码扫码、串口信号
+# The Exec line includes %u to pass the URL to the application
+Exec=/usr/local/bin/ugate-dev-desktop %u
+Terminal=false
+Type=Application
+Icon=ugate-dev-desktop
+Categories=Utility;
+StartupWMClass=ugate-dev-desktop
+
+ 

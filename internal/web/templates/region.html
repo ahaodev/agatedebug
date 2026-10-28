@@ -1,0 +1,17 @@
+{{define "region"}}<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>框选区域</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/region.css">
+</head>
+<body data-monitor="{{.Monitor}}">
+  <img id="shot" src="/region/shot?monitor={{.Monitor}}" alt="" draggable="false">
+  <div id="dim"></div>
+  <div id="box" hidden></div>
+  <div id="hint">拖拽框选二维码所在区域 · Esc 或右键取消</div>
+  <script src="/static/region.js"></script>
+</body>
+</html>
+{{end}}

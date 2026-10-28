@@ -1,0 +1,102 @@
+{{define "page"}}<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Swap error responses too: handlers answer 4xx/5xx with a styled status fragment. -->
+  <meta name="htmx-config" content='{"responseHandling":[{"code":".*","swap":true}]}'>
+  <title>UGate Dev Desktop</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/htmx.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <h1>UGate Dev Desktop</h1>
+    <p>Android 嵌入式设备调试:adb 输入 · 二维码扫码 · 串口信号</p>
+  </header>
+
+  <main>
+    <section class="card" aria-labelledby="device-title">
+      <h2 id="device-title">1 · 设备 <small>adb</small></h2>
+      <div class="row">
+        <div id="device-picker" class="grow" hx-target="this"
+             hx-get="/devices" hx-trigger="load, focus from:window" hx-include="[name='serial']">
+          <select name="serial" disabled><option>正在查找设备…</option></select>
+        </div>
+        <button type="button" class="secondary"
+                hx-get="/devices" hx-target="#device-picker" hx-include="[name='serial']"
+                hx-disabled-elt="this">刷新</button>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="scan-title">
+      <h2 id="scan-title">2 · 框选二维码 → 设备输入 <small>adb input text + ⏎</small></h2>
+      <form class="stack" hx-post="/scan" hx-target="#scan-result" hx-include="[name='serial']"
+            hx-disabled-elt="find button" hx-indicator="#scan-busy">
+        <label class="check">
+          <input type="checkbox" name="auto_send" checked> 识别成功后自动发送到设备(附加回车)
+        </label>
+        <div class="row">
+          <button type="submit">框选区域并识别</button>
+          <span id="scan-busy" class="busy htmx-indicator">请在屏幕上拖拽框选二维码…</span>
+        </div>
+      </form>
+      <div id="scan-result" aria-live="polite"></div>
+    </section>
+
+    <section class="card" aria-labelledby="serial-title">
+      <h2 id="serial-title">3 · 串口信号 <small>serial</small></h2>
+      <form class="stack" hx-post="/serial/send" hx-target="#serial-status"
+            hx-disabled-elt="find button">
+        <div class="row">
+          <label class="grow">串口
+            <!-- The picker lives inside the form, so it must opt out of the form's inherited
+                 hx-target and hx-disabled-elt. -->
+            <span id="port-picker" hx-target="this" hx-disabled-elt="unset"
+                  hx-get="/serial/ports" hx-trigger="load, focus from:window" hx-include="[name='port']">
+              <select name="port" disabled><option>正在枚举串口…</option></select>
+            </span>
+          </label>
+          <button type="button" class="secondary align-end"
+                  hx-get="/serial/ports" hx-target="#port-picker" hx-include="[name='port']"
+                  hx-disabled-elt="this">刷新</button>
+          <label>波特率
+            <input name="baud" type="number" min="1" value="{{.BaudRate}}" list="bauds" required>
+            <datalist id="bauds">{{range .BaudRates}}<option value="{{.}}">{{end}}</datalist>
+          </label>
+        </div>
+        <div class="row">
+          <label class="grow">信号内容
+            <input name="payload" type="text" value="{{.DefaultSignal}}" autocomplete="off" spellcheck="false">
+          </label>
+          <label>编码
+            <select name="encoding">
+              <option value="text" selected>文本</option>
+              <option value="hex">十六进制</option>
+            </select>
+          </label>
+          <label>结尾
+            <select name="ending">
+              <option value="none" selected>无</option>
+              <option value="cr">CR</option>
+              <option value="lf">LF</option>
+              <option value="crlf">CRLF</option>
+            </select>
+          </label>
+        </div>
+        <div class="row">
+          <button type="submit">发送信号</button>
+        </div>
+      </form>
+      <div id="serial-status" aria-live="polite"></div>
+    </section>
+
+    <section class="card" aria-labelledby="log-title">
+      <h2 id="log-title">操作记录</h2>
+      <ol id="log" class="log" aria-live="polite"></ol>
+    </section>
+  </main>
+</body>
+</html>
+{{end}}

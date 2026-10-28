@@ -1,0 +1,18 @@
+{{define "status"}}<p class="status {{if .OK}}ok{{else}}error{{end}}">{{.Message}}</p>{{end}}
+
+{{define "scan-result"}}<div class="scan-result">
+  {{- if .HasImage}}<img class="preview" src="/scan/preview?t={{.Stamp}}" alt="截图预览">{{end}}
+  {{- if .Text}}
+  <form class="row" hx-post="/scan/send" hx-target="#scan-send-status" hx-include="[name='serial']"
+        hx-disabled-elt="find button">
+    <label class="grow">识别内容(可编辑后发送)
+      <input name="text" type="text" value="{{.Text}}" autocomplete="off" spellcheck="false">
+    </label>
+    <button type="submit" class="align-end">发送到设备 ⏎</button>
+  </form>
+  <div id="scan-send-status" aria-live="polite"></div>
+  {{- end}}
+  {{template "status" .Status}}
+</div>{{end}}
+
+{{define "log-entry"}}<ol hx-swap-oob="afterbegin:#log"><li class="{{if .OK}}ok{{else}}error{{end}}"><time>{{.Time}}</time> <b>{{.Scope}}</b> {{.Message}}</li></ol>{{end}}
