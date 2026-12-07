@@ -7,10 +7,11 @@
 # Notes
 #   * Linux and macOS builds need CGO (GTK/WebKitGTK resp. Cocoa), so they must
 #     run on real Linux/macOS runners — `windows` builds cross-compile fine.
-#   * The release is created through the Forgejo API with the workflow token
-#     (`secrets.GITHUB_TOKEN`). Make sure the repository/runner grants it write
-#     access to releases (Settings → Actions → token permissions), otherwise the
-#     last job fails with 401/403.
+#   * The release is created through the Forgejo API with a repository secret
+#     named `ACCESS_TOKEN` (a Forgejo access token with `write:repository`).
+#     If that secret is not set, the workflow falls back to the token Actions
+#     injects itself (`secrets.GITHUB_TOKEN`). Without either - or without write
+#     access to releases - the last job fails with 401/403.
 #   * Runner labels below are the usual defaults; adjust `runs-on` to match the
 #     labels your runners register (`linux/amd64`, `windows/amd64`, ...).
 name: Release
@@ -157,7 +158,7 @@ jobs:
         env:
           SERVER_URL: ${{ github.server_url }}
           REPO: ${{ github.repository }}
-          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TOKEN: ${{ secrets.ACCESS_TOKEN || secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail

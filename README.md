@@ -66,7 +66,7 @@ git push ssh v0.1.0        # ssh = ssh://git@192.168.8.6:3222/ucorg/ugate-dev-de
 注意事项:
 
 - Linux / macOS 构建需要 CGO,必须跑在真实的 Linux / macOS runner 上(`runs-on` 标签按你的 runner 实际情况调整)。
-- 创建 release 用的是工作流自带的 `secrets.GITHUB_TOKEN`,需要该 token 对仓库有写权限(Settings → Actions → token 权限),否则发布 job 会 401/403。
+- 创建 release 用的是仓库 Actions 密钥 `ACCESS_TOKEN`(需 `write:repository` 权限);未配置时回退到工作流自带的 `secrets.GITHUB_TOKEN`。两者都没有写权限时发布 job 会 401/403。
 - 标签带 `-`(如 `v0.1.0-rc1`)会自动标记为 prerelease。
 
 ## 已知限制
