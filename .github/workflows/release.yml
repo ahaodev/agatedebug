@@ -49,9 +49,11 @@ jobs:
             goarch: amd64
             runs_on: windows-latest
             cgo: "0"
+          # Apple Silicon runner. macos-14 was retired by GitHub; use
+          # macos-15-arm64 (or macos-26-arm64) for arm64 builds.
           - goos: darwin
             goarch: arm64
-            runs_on: macos-14
+            runs_on: macos-15-arm64
             cgo: "1"
             cflags: "-mmacosx-version-min=12.0"
     steps:
