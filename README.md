@@ -10,13 +10,39 @@ Android 嵌入式设备调试桌面工具,基于 [Wails 3](https://v3.wails.io) 
 
 ## 运行
 
-需要:Go 1.26+、`wails3` CLI(`go install github.com/wailsapp/wails/v3/cmd/wails3@latest`)、`adb` 在 `PATH` 中。没有 Node/npm 依赖,htmx 已内置于 `internal/web/static`。
+需要:Go 1.27.3+、`wails3` CLI(`go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0`,版本要与 `go.mod` 里的 Wails 一致)、`adb` 在 `PATH` 中。没有 Node/npm 依赖,htmx 已内置于 `internal/web/static`。
 
 ```
 wails3 dev          # 开发模式:改动 Go / 模板 / 静态文件后自动重建重启
 wails3 build        # 生成 bin/ugate-dev-desktop.exe
 wails3 package      # 打包安装程序
 go test ./...
+```
+
+## 依赖版本
+
+Go 版本写在 `go.mod` 的 `go` 指令里(当前 `go 1.27.3`)。CI 用 `actions/setup-go` 的 `go-version-file: go.mod` 跟随它,所以升级只需要改 `go.mod` 并提交。
+
+| 依赖 | 版本 |
+|------|------|
+| Go | 1.27.3 |
+| `github.com/wailsapp/wails/v3` | v3.1.0 |
+| `github.com/kbinani/screenshot` | v0.0.0-20250624051815-089614a94018 |
+| `github.com/makiuchi-d/gozxing` | v0.1.1 |
+| `go.bug.st/serial` | v1.8.0 |
+
+升级(改完跑 `go test ./...`,再让 CI 跑三平台构建):
+
+```
+go mod edit -go=1.27.3   # 新的 Go 版本
+go get -u ./...          # 直接依赖 + 间接依赖
+go mod tidy
+```
+
+`wails3` CLI 也要跟 `github.com/wailsapp/wails/v3` 同版本,否则 `wails3 build/package` 生成的资源和库不匹配(图标、`.syso`、`Info.plist`):
+
+```
+go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
 ```
 
 ## 结构
