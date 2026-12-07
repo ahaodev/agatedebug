@@ -74,6 +74,11 @@ jobs:
       # The Windows binary is built without cgo (see build/windows/Taskfile.yml),
       # so no MSVC/WebView2 SDK is needed on the runner.
       CGO_ENABLED: "0"
+    # Steps below use `shell: pwsh` on purpose: the runner writes each step to a
+    # .ps1 file and runs it, and Windows PowerShell 5.1 (`powershell`) is locked
+    # down by the default `Restricted` execution policy on client SKUs ("cannot
+    # be loaded because running scripts is disabled on this system"). PowerShell 7
+    # defaults to `RemoteSigned`, so locally created scripts run.
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -85,7 +90,7 @@ jobs:
           cache: true
 
       - name: gofmt
-        shell: powershell
+        shell: pwsh
         run: |
           $unformatted = @(gofmt -l . | Where-Object { $_ -ne "" })
           if ($unformatted.Count -gt 0) {
@@ -95,15 +100,15 @@ jobs:
           }
 
       - name: go vet
-        shell: powershell
+        shell: pwsh
         run: go vet ./...
 
       - name: go test
-        shell: powershell
+        shell: pwsh
         run: go test ./... -count=1
 
       - name: Build windows/amd64
-        shell: powershell
+        shell: pwsh
         run: |
           go build -tags production -trimpath -buildvcs=false -ldflags="-w -s -H windowsgui" -o "bin/$($env:APP_NAME).exe" .
           if (-not (Test-Path "bin/$($env:APP_NAME).exe")) { throw "build did not produce bin/$($env:APP_NAME).exe" }
