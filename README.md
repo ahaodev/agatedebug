@@ -14,8 +14,9 @@ Android 嵌入式设备调试桌面工具,基于 [Wails 3](https://v3.wails.io) 
 
 ```
 wails3 dev          # 开发模式:改动 Go / 模板 / 静态文件后自动重建重启
-wails3 build        # 生成 bin/ugate-dev-desktop.exe
-wails3 package      # 打包安装程序
+wails3 build        # 生成 bin/ugate-dev-desktop(.exe)
+wails3 run          # 构建并运行
+wails3 task darwin:package   # 仅 macOS:在 bin/ 下组装并 ad-hoc 签名的 .app
 go test ./...
 ```
 
@@ -39,7 +40,7 @@ go get -u ./...          # 直接依赖 + 间接依赖
 go mod tidy
 ```
 
-`wails3` CLI 也要跟 `github.com/wailsapp/wails/v3` 同版本,否则 `wails3 build/package` 生成的资源和库不匹配(图标、`.syso`、`Info.plist`):
+`wails3` CLI 也要跟 `github.com/wailsapp/wails/v3` 同版本,否则 `wails3 build` 生成的资源和库不匹配(图标、`.syso`、`Info.plist`):
 
 ```
 go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
@@ -69,7 +70,6 @@ UI 是服务端渲染的 HTML 片段:Wails 的 asset server 直接挂载 `web.Se
 
 1. 把 SVG 渲染成 1024×1024 透明背景的 `build/appicon.png`(SVG 含 `feDropShadow` 滤镜,用浏览器渲染最可靠)。
 2. `wails3 task common:generate:icons` 生成 `build/windows/icon.ico`(16–256)和 `build/darwin/icons.icns`;构建时会自动执行。
-3. Linux 的 deb/rpm/AppImage 直接使用 `appicon.png`。
 
 修改 SVG 后重复第 1 步即可。
 
