@@ -6,8 +6,9 @@
 #
 # Notes
 #   * Only a Docker/Linux runner is required:
-#       - linux/amd64 is built natively (CGO + GTK/WebKitGTK).
-#       - windows/amd64 is cross-compiled from Linux with CGO_ENABLED=0.
+#       - linux/amd64 is built natively (CGO + GTK4/WebKitGTK 6.0).
+#       - windows/amd64 is cross-compiled from Linux with CGO_ENABLED=0 (CI also
+#         builds it natively on the `windows` runner, which is what validates it).
 #     macOS cannot be built here: Wails' darwin backend is Objective-C + Cocoa/
 #     WebKit, which needs a real macOS (Xcode) runner. Build the `.app` on a Mac
 #     with `wails3 build` / `task darwin:build` and attach it by hand, or
@@ -74,8 +75,10 @@ jobs:
           SUDO=""
           command -v sudo >/dev/null 2>&1 && SUDO=sudo
           $SUDO apt-get update
+          # Wails' default Linux backend (no `gtk3` build tag) links GTK4 +
+          # WebKitGTK 6.0, so these are the -dev packages it needs.
           $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
+            build-essential pkg-config libgtk-4-dev libwebkitgtk-6.0-dev
 
       - name: Build
         shell: bash

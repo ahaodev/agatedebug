@@ -1,12 +1,18 @@
 # Forgejo Actions — continuous integration.
 #
 # Runs on every push to main and on every pull request:
-#   * gofmt / go vet / go test
-#   * a real Linux build (CGO, GTK + WebKitGTK, like the shipped binary)
-#   * a fast Windows cross-build to catch windows-only build tags breaking
+#   * gofmt / go vet / go test on Linux
+#   * a real Linux/amd64 build (CGO, GTK4 + WebKitGTK 6.0, like the shipped binary)
+#   * gofmt / go vet / go test and a real windows/amd64 build on a native Windows
+#     runner, so windows-only build tags are compiled by the real Windows
+#     toolchain instead of a cross-compiler.
 #
-# Runner labels are the defaults Forgejo ships with (`ubuntu-latest`). Change
-# `runs-on` if your runner registers different labels.
+# Runner labels used here are `ubuntu-latest` (Docker) and `windows` (native
+# Windows). Change `runs-on` if your runners register different labels.
+#
+# Wails' Linux backend is cgo and links GTK4 + WebKitGTK 6.0 (`gtk4`/`webkitgtk-6.0`
+# in pkg-config), which is also what `go vet` and `go test` need to compile the
+# app package on Linux — so the dev headers are installed before those steps.
 name: CI
 
 on:
@@ -20,7 +26,7 @@ env:
   APP_NAME: ugate-dev-desktop
 
 jobs:
-  check:
+  linux:
     name: vet + test + build (linux)
     runs-on: ubuntu-latest
     steps:
@@ -32,6 +38,14 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
+
+      - name: Install Linux webview toolchain
+        run: |
+          SUDO=""
+          command -v sudo >/dev/null 2>&1 && SUDO=sudo
+          $SUDO apt-get update
+          $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            build-essential pkg-config libgtk-4-dev libwebkitgtk-6.0-dev
 
       - name: gofmt
         run: |
@@ -48,22 +62,18 @@ jobs:
       - name: go test
         run: go test ./... -count=1
 
-      - name: Install Linux webview toolchain
-        run: |
-          SUDO=""
-          command -v sudo >/dev/null 2>&1 && SUDO=sudo
-          $SUDO apt-get update
-          $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
-
       - name: Build linux/amd64
         env:
           CGO_ENABLED: "1"
         run: go build -tags production -trimpath -buildvcs=false -ldflags="-w -s" -o bin/${APP_NAME} .
 
-  windows-cross:
-    name: build (windows/amd64)
-    runs-on: ubuntu-latest
+  windows:
+    name: vet + test + build (windows)
+    runs-on: windows
+    env:
+      # The Windows binary is built without cgo (see build/windows/Taskfile.yml),
+      # so no MSVC/WebView2 SDK is needed on the runner.
+      CGO_ENABLED: "0"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -74,9 +84,27 @@ jobs:
           go-version-file: go.mod
           cache: true
 
+      - name: gofmt
+        shell: powershell
+        run: |
+          $unformatted = @(gofmt -l . | Where-Object { $_ -ne "" })
+          if ($unformatted.Count -gt 0) {
+            Write-Host "::error::these files need gofmt:"
+            $unformatted | ForEach-Object { Write-Host $_ }
+            exit 1
+          }
+
+      - name: go vet
+        shell: powershell
+        run: go vet ./...
+
+      - name: go test
+        shell: powershell
+        run: go test ./... -count=1
+
       - name: Build windows/amd64
-        env:
-          CGO_ENABLED: "0"
-          GOOS: windows
-          GOARCH: amd64
-        run: go build -tags production -trimpath -buildvcs=false -ldflags="-w -s -H windowsgui" -o bin/${APP_NAME}.exe .
+        shell: powershell
+        run: |
+          go build -tags production -trimpath -buildvcs=false -ldflags="-w -s -H windowsgui" -o "bin/$($env:APP_NAME).exe" .
+          if (-not (Test-Path "bin/$($env:APP_NAME).exe")) { throw "build did not produce bin/$($env:APP_NAME).exe" }
+          Get-Item "bin/$($env:APP_NAME).exe" | Format-List Name, Length
