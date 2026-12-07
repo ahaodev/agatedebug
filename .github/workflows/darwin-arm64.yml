@@ -2,13 +2,13 @@
 #
 # This file owns everything about the darwin/arm64 (Apple Silicon) target:
 #
-#   * CI on every push to main and on every pull request (gofmt / vet / test /
-#     a real cgo build against Cocoa + WebKit, like the shipped bundle).
-#   * The release build + `.app` packaging when `release.yml` calls it through
-#     `workflow_call` on a `v*` tag. The tag version is stamped into the bundle.
+#   * gofmt / vet / test plus a real cgo build against Cocoa + WebKit (like the
+#     shipped bundle), and the release `.app` packaging. The tag version is
+#     stamped into the bundle.
 #
-# Nothing here is coupled to the linux or windows pipelines: each platform is its
-# own workflow file running on its own runner, so all three execute
+# It does NOT run on branch pushes or pull requests: the only automatic entry
+# point is a `v*` tag, which `release.yml` turns into a `workflow_call` here.
+# Every other platform is a separate file/runner, so the three targets build
 # concurrently and a failure in one never cancels the others.
 #
 # The `.app` is ad-hoc signed (`codesign --sign -`), which is what makes it
@@ -19,10 +19,7 @@
 name: CI · darwin/arm64
 
 on:
-  push:
-    branches: [main]
-    tags-ignore: ["**"]
-  pull_request:
+  # Manual one-off build of just this platform (Actions → Run workflow).
   workflow_dispatch:
     inputs:
       version:
@@ -30,6 +27,7 @@ on:
         type: string
         required: false
         default: ""
+  # Called by release.yml on a `v*` tag.
   workflow_call:
     inputs:
       version:

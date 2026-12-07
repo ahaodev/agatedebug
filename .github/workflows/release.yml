@@ -1,8 +1,11 @@
 # GitHub Actions — release pipeline (orchestrator only).
 #
-# Triggered by pushing a version tag (`v0.1.0`, `v1.2.3-rc1`, ...). It does no
-# building itself: each platform workflow in this directory is called in
-# parallel (asynchronously, no inter-job dependency between them) and uploads
+# This is the single automatic entry point: a `v*` tag push (or a manual run).
+# Nothing else in `.github/workflows/` reacts to branch pushes or pull requests,
+# so CI only ever happens as part of a release.
+#
+# It does no building itself: each platform workflow in this directory is called
+# in parallel (asynchronously, no inter-job dependency between them) and uploads
 # its own artifact, then `publish` collects them and creates the GitHub release
 # with the packages and a `checksums.txt` attached:
 #
