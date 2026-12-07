@@ -17,6 +17,9 @@
 #     If that secret is not set, the workflow falls back to the token Actions
 #     injects itself (`secrets.GITHUB_TOKEN`). Without either - or without write
 #     access to releases - the last job fails with 401/403.
+#   * No `permissions:` block: Forgejo Actions does not support that key (it
+#     warns and ignores it), so the token's scopes come from the
+#     repository/runner settings and the `ACCESS_TOKEN` secret itself.
 #   * Runner label below is the default `ubuntu-latest`; adjust `runs-on` to
 #     match the label your Docker runner registers (`docker`, `linux/amd64`, ...).
 name: Release
@@ -25,9 +28,6 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
-
-permissions:
-  contents: write
 
 env:
   APP_NAME: ugate-dev-desktop
