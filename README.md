@@ -54,7 +54,7 @@ UI 是服务端渲染的 HTML 片段:Wails 的 asset server 直接挂载 `web.Se
 | 文件 | 触发 | 内容 |
 |------|------|------|
 | `ci.yml` | push 到 `main`、PR | `gofmt` / `go vet` / `go test`,Linux 原生构建(GTK+WebKitGTK),Windows 交叉构建 |
-| `release.yml` | 推送 `v*` 标签 | linux/amd64、windows/amd64、darwin/arm64、darwin/amd64 构建 → 打包 → 通过 API 创建 Forgejo release 并上传资产 + `checksums.txt` |
+| `release.yml` | 推送 `v*` 标签 | 在 Docker/Linux runner 上构建 linux/amd64(原生 CGO)与 windows/amd64(交叉编译)→ 打包 → 通过 API 创建 Forgejo release 并上传资产 + `checksums.txt` |
 
 发版只需打标签推送:
 
@@ -65,7 +65,8 @@ git push ssh v0.1.0        # ssh = ssh://git@192.168.8.6:3222/ucorg/ugate-dev-de
 
 注意事项:
 
-- Linux / macOS 构建需要 CGO,必须跑在真实的 Linux / macOS runner 上(`runs-on` 标签按你的 runner 实际情况调整)。
+- 只需要一个 Docker/Linux runner(`ubuntu-latest` 标签;改成你 runner 上实际的标签)。
+- macOS 不在 CI 里构建:Wails 的 darwin 后端是 Objective-C + Cocoa/WebKit,必须有真实的 macOS(Xcode)runner。在 Mac 上 `wails3 build` 后手动上传 `.app` 即可;以后有了 macOS runner,取消 `release.yml` 里 darwin 两行的注释就能自动发布。
 - 创建 release 用的是仓库 Actions 密钥 `ACCESS_TOKEN`(需 `write:repository` 权限);未配置时回退到工作流自带的 `secrets.GITHUB_TOKEN`。两者都没有写权限时发布 job 会 401/403。
 - 标签带 `-`(如 `v0.1.0-rc1`)会自动标记为 prerelease。
 

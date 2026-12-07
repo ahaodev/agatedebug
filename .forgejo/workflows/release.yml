@@ -1,19 +1,24 @@
 # Forgejo Actions — release pipeline.
 #
 # Triggered by pushing a version tag (`v0.1.0`, `v1.2.3-rc1`, ...). It builds the
-# desktop app on native runners for each OS, then publishes a Forgejo release
-# with the binaries and a `checksums.txt` attached.
+# desktop app, then publishes a Forgejo release with the binaries and a
+# `checksums.txt` attached.
 #
 # Notes
-#   * Linux and macOS builds need CGO (GTK/WebKitGTK resp. Cocoa), so they must
-#     run on real Linux/macOS runners — `windows` builds cross-compile fine.
+#   * Only a Docker/Linux runner is required:
+#       - linux/amd64 is built natively (CGO + GTK/WebKitGTK).
+#       - windows/amd64 is cross-compiled from Linux with CGO_ENABLED=0.
+#     macOS cannot be built here: Wails' darwin backend is Objective-C + Cocoa/
+#     WebKit, which needs a real macOS (Xcode) runner. Build the `.app` on a Mac
+#     with `wails3 build` / `task darwin:build` and attach it by hand, or
+#     re-enable the commented matrix rows once a macOS runner exists.
 #   * The release is created through the Forgejo API with a repository secret
 #     named `ACCESS_TOKEN` (a Forgejo access token with `write:repository`).
 #     If that secret is not set, the workflow falls back to the token Actions
 #     injects itself (`secrets.GITHUB_TOKEN`). Without either - or without write
 #     access to releases - the last job fails with 401/403.
-#   * Runner labels below are the usual defaults; adjust `runs-on` to match the
-#     labels your runners register (`linux/amd64`, `windows/amd64`, ...).
+#   * Runner label below is the default `ubuntu-latest`; adjust `runs-on` to
+#     match the label your Docker runner registers (`docker`, `linux/amd64`, ...).
 name: Release
 
 on:
@@ -30,31 +35,26 @@ env:
 jobs:
   build:
     name: build ${{ matrix.goos }}/${{ matrix.goarch }}
-    runs-on: ${{ matrix.runs-on }}
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         include:
           - goos: linux
             goarch: amd64
-            runs-on: ubuntu-latest
             cgo: "1"
-            cflags: ""
           - goos: windows
             goarch: amd64
-            runs-on: windows-latest
             cgo: "0"
-            cflags: ""
-          - goos: darwin
-            goarch: arm64
-            runs-on: macos-latest
-            cgo: "1"
-            cflags: "-arch arm64"
-          - goos: darwin
-            goarch: amd64
-            runs-on: macos-latest
-            cgo: "1"
-            cflags: "-arch x86_64"
+          # Needs a macOS runner (Objective-C + Cocoa/WebKit, CGO is mandatory).
+          # - goos: darwin
+          #   goarch: arm64
+          #   cgo: "1"
+          #   cflags: "-arch arm64"
+          # - goos: darwin
+          #   goarch: amd64
+          #   cgo: "1"
+          #   cflags: "-arch x86_64"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
