@@ -75,12 +75,18 @@ UI 是服务端渲染的 HTML 片段:Wails 的 asset server 直接挂载 `web.Se
 
 ## CI / 发布(GitHub Actions)
 
-仓库地址:<https://github.com/ahaodev/agatedebug>。工作流在 `.github/workflows/`:
+仓库地址:<https://github.com/ahaodev/agatedebug>。工作流在 `.github/workflows/`,按目标平台拆成独立文件,互不依赖、并行(异步)执行:
 
 | 文件 | 触发 | 内容 |
 |------|------|------|
-| `ci.yml` | push 到 `main`、PR | `gofmt` / `go vet` / `go test`,Linux 原生构建(GTK4 + WebKitGTK 6.0),Windows 原生构建(`windows-latest`) |
-| `release.yml` | 推送 `v*` 标签 | 每个平台在各自 runner 上原生构建 → 打包 → 用 `GITHUB_TOKEN` + `gh release create` 发布 release 与 `checksums.txt` |
+| `linux-amd64.yml` | push 到 `main`、PR、手动 | `gofmt` / `go vet` / `go test`,Linux 原生构建(GTK4 + WebKitGTK 6.0),打包 `tar.gz` |
+| `windows-amd64.yml` | push 到 `main`、PR、手动 | `gofmt` / `go vet` / `go test`,Windows 原生构建(`windows-latest`, `CGO_ENABLED=0`) |
+| `darwin-arm64.yml` | push 到 `main`、PR、手动 | `gofmt` / `go vet` / `go test`,macOS Apple Silicon 原生构建(cgo),组装并 ad-hoc 签名 `.app` |
+| `release.yml` | 推送 `v*` 标签 | 并行调用上面三个平台工作流(各自上传产物)→ 汇总 → `gh release create` 发布 release 与 `checksums.txt` |
+
+三个平台工作流都是独立文件、各自跑在自己的 runner 上,构建立即并行开始;`release.yml` 只用 `publish` 一步把它们汇合,所以某个平台失败不会取消另外两个(仍能拿到已构建平台的日志与产物)。想单独构建某个平台,直接在 Actions 里选 `CI · <平台>` → Run workflow 即可。
+
+> 注:macOS 的 arm64 runner 标签就是 `macos-15`(Intel 的是 `macos-15-intel` / `macos-15-large`),没有 `macos-15-arm64` 这个标签。
 
 发布产物:
 

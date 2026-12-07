@@ -1,0 +1,137 @@
+# GitHub Actions — darwin/arm64 pipeline.
+#
+# This file owns everything about the darwin/arm64 (Apple Silicon) target:
+#
+#   * CI on every push to main and on every pull request (gofmt / vet / test /
+#     a real cgo build against Cocoa + WebKit, like the shipped bundle).
+#   * The release build + `.app` packaging when `release.yml` calls it through
+#     `workflow_call` on a `v*` tag. The tag version is stamped into the bundle.
+#
+# Nothing here is coupled to the linux or windows pipelines: each platform is its
+# own workflow file running on its own runner, so all three execute
+# concurrently and a failure in one never cancels the others.
+#
+# The `.app` is ad-hoc signed (`codesign --sign -`), which is what makes it
+# runnable on Apple Silicon. It is NOT notarized, so first launch still needs
+# Gatekeeper approval (right-click → Open, or `xattr -dr com.apple.quarantine`).
+# For prompt-free distribution add Developer ID signing + notarization secrets
+# and call `wails3 tool sign --notarize`.
+name: CI · darwin/arm64
+
+on:
+  push:
+    branches: [main]
+    tags-ignore: ["**"]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Stamp this version into Info.plist (optional, e.g. 0.1.4)"
+        type: string
+        required: false
+        default: ""
+  workflow_call:
+    inputs:
+      version:
+        description: "Tag to stamp into Info.plist (e.g. v0.1.4 / v0.1.4-rc1); empty keeps the checked-in version"
+        type: string
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+env:
+  APP_NAME: ugate-dev-desktop
+  GOOS: darwin
+  GOARCH: arm64
+  # cgo is mandatory on darwin; the deployment target matches
+  # build/darwin/Taskfile.yml.
+  CGO_ENABLED: "1"
+  MACOSX_DEPLOYMENT_TARGET: "12.0"
+  CGO_CFLAGS: "-mmacosx-version-min=12.0"
+  CGO_LDFLAGS: "-mmacosx-version-min=12.0"
+
+jobs:
+  darwin-arm64:
+    name: gofmt + vet + test + build (darwin/arm64)
+    # Apple Silicon runner. `macos-15` IS the arm64 image (the Intel ones are
+    # `macos-15-intel` / `macos-15-large`); there is no `macos-15-arm64` label,
+    # a job using it would stay queued forever.
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: gofmt
+        run: |
+          unformatted="$(gofmt -l . | sed '/^$/d')"
+          if [ -n "$unformatted" ]; then
+            echo "::error::these files need gofmt:"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: go test
+        run: go test ./... -count=1
+
+      - name: Build darwin/arm64
+        run: |
+          set -euo pipefail
+          go build -tags production -trimpath -buildvcs=false \
+            -ldflags="-w -s" -o "bin/${APP_NAME}" .
+          test -f "bin/${APP_NAME}"
+
+      # Mirrors `wails3 task darwin:package` (build/darwin/Taskfile.yml):
+      # assemble bin/<name>.app, ad-hoc sign it, then zip the bundle with ditto
+      # so the signature and bundle metadata survive the round trip.
+      - name: Package (macOS .app)
+        env:
+          VERSION_INPUT: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          name="${APP_NAME}-${GOOS}-${GOARCH}"
+          app="bin/${APP_NAME}.app"
+          rm -rf "$app"
+          mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+          cp "bin/${APP_NAME}" "$app/Contents/MacOS/${APP_NAME}"
+          cp build/darwin/Info.plist "$app/Contents/"
+          cp build/darwin/icons.icns "$app/Contents/Resources/"
+          if [ -f build/darwin/Assets.car ]; then
+            cp build/darwin/Assets.car "$app/Contents/Resources/"
+          fi
+
+          # Stamp the tag version (v0.1.2 -> 0.1.2) into the bundle; branch/PR
+          # runs and dispatch runs without a version keep the checked-in version.
+          version="${VERSION_INPUT#v}"
+          version="${version%%-*}"   # v0.1.0-rc1 -> 0.1.0
+          if printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+(\.[0-9]+)?'; then
+            /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${version}" "$app/Contents/Info.plist"
+            /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${version}" "$app/Contents/Info.plist"
+          else
+            echo "no version input, keeping the checked-in Info.plist version"
+          fi
+
+          xattr -cr "$app"
+          codesign --force --deep --sign - "$app"
+          codesign --verify --deep --strict "$app"
+
+          mkdir -p dist
+          ditto -c -k --sequesterRsrc --keepParent "$app" "dist/${name}.zip"
+          ls -l dist
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.APP_NAME }}-${{ env.GOOS }}-${{ env.GOARCH }}
+          path: dist/*
+          if-no-files-found: error

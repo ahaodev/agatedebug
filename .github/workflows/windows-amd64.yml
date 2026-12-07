@@ -1,0 +1,86 @@
+# GitHub Actions — windows/amd64 pipeline.
+#
+# This file owns everything about the windows/amd64 target:
+#
+#   * CI on every push to main and on every pull request (gofmt / vet / test /
+#     a real Windows build, so the windows-only build tags are compiled by the
+#     real Windows toolchain instead of a cross-compiler).
+#   * The release build + packaging when `release.yml` calls it through
+#     `workflow_call` on a `v*` tag.
+#
+# Nothing here is coupled to the linux or darwin pipelines: each platform is its
+# own workflow file running on its own runner, so all three execute
+# concurrently and a failure in one never cancels the others.
+name: CI · windows/amd64
+
+on:
+  push:
+    branches: [main]
+    tags-ignore: ["**"]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  APP_NAME: ugate-dev-desktop
+  GOOS: windows
+  GOARCH: amd64
+  # The Windows binary is built without cgo (see build/windows/Taskfile.yml),
+  # so no MSVC/WebView2 SDK is needed on the runner.
+  CGO_ENABLED: "0"
+
+jobs:
+  windows-amd64:
+    name: gofmt + vet + test + build (windows/amd64)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: gofmt
+        shell: pwsh
+        run: |
+          $unformatted = @(gofmt -l . | Where-Object { $_ -ne "" })
+          if ($unformatted.Count -gt 0) {
+            Write-Host "::error::these files need gofmt:"
+            $unformatted | ForEach-Object { Write-Host $_ }
+            exit 1
+          }
+
+      - name: go vet
+        shell: pwsh
+        run: go vet ./...
+
+      - name: go test
+        shell: pwsh
+        run: go test ./... -count=1
+
+      - name: Build windows/amd64
+        shell: pwsh
+        run: |
+          go build -tags production -trimpath -buildvcs=false -ldflags="-w -s -H windowsgui" -o "bin/$($env:APP_NAME).exe" .
+          if (-not (Test-Path "bin/$($env:APP_NAME).exe")) { throw "build did not produce bin/$($env:APP_NAME).exe" }
+          Get-Item "bin/$($env:APP_NAME).exe" | Format-List Name, Length
+
+      - name: Package (exe)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item "bin/$($env:APP_NAME).exe" "dist/$($env:APP_NAME)-$($env:GOOS)-$($env:GOARCH).exe"
+          Get-ChildItem dist | Format-Table Name, Length
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.APP_NAME }}-${{ env.GOOS }}-${{ env.GOARCH }}
+          path: dist/*
+          if-no-files-found: error

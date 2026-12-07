@@ -1,22 +1,26 @@
-# GitHub Actions — release pipeline.
+# GitHub Actions — release pipeline (orchestrator only).
 #
-# Triggered by pushing a version tag (`v0.1.0`, `v1.2.3-rc1`, ...). It builds the
-# desktop app natively on each target OS, then publishes a GitHub release with
-# the packages and a `checksums.txt` attached:
+# Triggered by pushing a version tag (`v0.1.0`, `v1.2.3-rc1`, ...). It does no
+# building itself: each platform workflow in this directory is called in
+# parallel (asynchronously, no inter-job dependency between them) and uploads
+# its own artifact, then `publish` collects them and creates the GitHub release
+# with the packages and a `checksums.txt` attached:
 #
-#   * linux/amd64   -> ugate-dev-desktop-linux-amd64.tar.gz   (CGO, GTK4 + WebKitGTK 6.0)
-#   * windows/amd64 -> ugate-dev-desktop-windows-amd64.exe    (CGO_ENABLED=0)
-#   * darwin/arm64  -> ugate-dev-desktop-darwin-arm64.zip     (`.app` bundle, ad-hoc signed)
+#   * linux/amd64   -> ./.github/workflows/linux-amd64.yml
+#                      ugate-dev-desktop-linux-amd64.tar.gz   (CGO, GTK4 + WebKitGTK 6.0)
+#   * windows/amd64 -> ./.github/workflows/windows-amd64.yml
+#                      ugate-dev-desktop-windows-amd64.exe    (CGO_ENABLED=0)
+#   * darwin/arm64  -> ./.github/workflows/darwin-arm64.yml
+#                      ugate-dev-desktop-darwin-arm64.zip     (`.app` bundle, ad-hoc signed)
 #
 # Notes
-#   * One runner per target, because Wails' backends are platform-native: Linux
-#     needs GTK/WebKitGTK headers, Windows needs the windows build tags, macOS
-#     needs Xcode's clang/Cocoa/WebKit (cgo is mandatory on darwin).
-#   * The macOS `.app` is ad-hoc signed (`codesign --sign -`), which is what makes
-#     it runnable on Apple Silicon. It is NOT notarized, so first launch still
-#     needs Gatekeeper approval (right-click → Open, or `xattr -dr com.apple.quarantine`).
-#     For distribution without that prompt, add Developer ID signing +
-#     notarization secrets and call `wails3 tool sign --notarize`.
+#   * The three build jobs run concurrently on their own runners; they are only
+#     joined by the `publish` job, which needs every artifact. A failure in one
+#     platform therefore never cancels the others — you still get the logs and
+#     artifacts for the platforms that did build.
+#   * Every platform workflow can also be started on its own via
+#     `workflow_dispatch` (Actions → CI · <platform> → Run workflow) when you
+#     only need one target.
 #   * The release is created with the workflow's own `GITHUB_TOKEN` through the
 #     preinstalled `gh` CLI, so no extra secret is needed; `permissions:
 #     contents: write` below is what grants it.
@@ -34,145 +38,29 @@ env:
   APP_NAME: ugate-dev-desktop
 
 jobs:
-  build:
-    name: build ${{ matrix.goos }}/${{ matrix.goarch }}
-    runs-on: ${{ matrix.runs_on }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - goos: linux
-            goarch: amd64
-            runs_on: ubuntu-24.04
-            cgo: "1"
-          - goos: windows
-            goarch: amd64
-            runs_on: windows-latest
-            cgo: "0"
-          # Apple Silicon runner. macos-14 was retired by GitHub; use
-          # macos-15-arm64 (or macos-26-arm64) for arm64 builds.
-          - goos: darwin
-            goarch: arm64
-            runs_on: macos-15-arm64
-            cgo: "1"
-            cflags: "-mmacosx-version-min=12.0"
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
+  linux-amd64:
+    name: build linux/amd64
+    uses: ./.github/workflows/linux-amd64.yml
+    permissions:
+      contents: read
 
-      - name: Set up Go
-        uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-          cache: true
+  windows-amd64:
+    name: build windows/amd64
+    uses: ./.github/workflows/windows-amd64.yml
+    permissions:
+      contents: read
 
-      - name: Install Linux webview toolchain
-        if: matrix.goos == 'linux'
-        shell: bash
-        run: |
-          SUDO=""
-          command -v sudo >/dev/null 2>&1 && SUDO=sudo
-          $SUDO apt-get update
-          # Wails' default Linux backend (no `gtk3` build tag) links GTK4 +
-          # WebKitGTK 6.0, so these are the -dev packages it needs.
-          $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            build-essential pkg-config libgtk-4-dev libwebkitgtk-6.0-dev
+  darwin-arm64:
+    name: build darwin/arm64
+    uses: ./.github/workflows/darwin-arm64.yml
+    permissions:
+      contents: read
+    with:
+      version: ${{ github.ref_name }}
 
-      - name: Build
-        # Git Bash is preinstalled on windows-latest, so one script covers all
-        # three runners.
-        shell: bash
-        env:
-          GOOS: ${{ matrix.goos }}
-          GOARCH: ${{ matrix.goarch }}
-          CGO_ENABLED: ${{ matrix.cgo }}
-          CGO_CFLAGS: ${{ matrix.cflags }}
-          CGO_LDFLAGS: ${{ matrix.cflags }}
-          MACOSX_DEPLOYMENT_TARGET: "12.0"
-        run: |
-          set -euo pipefail
-          mkdir -p bin
-          suffix=""
-          if [ "$GOOS" = "windows" ]; then
-            suffix=".exe"
-          fi
-          ldflags="-w -s"
-          if [ "$GOOS" = "windows" ]; then
-            ldflags="$ldflags -H windowsgui"
-          fi
-          go build -tags production -trimpath -buildvcs=false \
-            -ldflags="$ldflags" -o "bin/${APP_NAME}${suffix}" .
-
-      - name: Package (tar.gz)
-        if: matrix.goos == 'linux'
-        shell: bash
-        run: |
-          set -euo pipefail
-          name="${APP_NAME}-${{ matrix.goos }}-${{ matrix.goarch }}"
-          mkdir -p dist
-          chmod +x "bin/${APP_NAME}"
-          tar -C bin -czf "dist/${name}.tar.gz" "${APP_NAME}"
-          ls -l dist
-
-      - name: Package (exe)
-        if: matrix.goos == 'windows'
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p dist
-          cp "bin/${APP_NAME}.exe" "dist/${APP_NAME}-${{ matrix.goos }}-${{ matrix.goarch }}.exe"
-          ls -l dist
-
-      # Mirrors `wails3 task darwin:package` (build/darwin/Taskfile.yml):
-      # assemble bin/<name>.app, ad-hoc sign it, then zip the bundle with ditto
-      # so the signature and bundle metadata survive the round trip.
-      - name: Package (macOS .app)
-        if: matrix.goos == 'darwin'
-        shell: bash
-        env:
-          TAG: ${{ github.ref_name }}
-        run: |
-          set -euo pipefail
-          name="${APP_NAME}-${{ matrix.goos }}-${{ matrix.goarch }}"
-          app="bin/${APP_NAME}.app"
-          rm -rf "$app"
-          mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-          cp "bin/${APP_NAME}" "$app/Contents/MacOS/${APP_NAME}"
-          cp build/darwin/Info.plist "$app/Contents/"
-          cp build/darwin/icons.icns "$app/Contents/Resources/"
-          if [ -f build/darwin/Assets.car ]; then
-            cp build/darwin/Assets.car "$app/Contents/Resources/"
-          fi
-
-          # Stamp the tag version (v0.1.2 -> 0.1.2) into the bundle when building
-          # from a tag push; workflow_dispatch runs keep the checked-in version.
-          version="${TAG#v}"
-          version="${version%%-*}"   # v0.1.0-rc1 -> 0.1.0
-          if printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+(\.[0-9]+)?'; then
-            /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${version}" "$app/Contents/Info.plist"
-            /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${version}" "$app/Contents/Info.plist"
-          fi
-
-          xattr -cr "$app"
-          codesign --force --deep --sign - "$app"
-          codesign --verify --deep --strict "$app"
-
-          mkdir -p dist
-          ditto -c -k --sequesterRsrc --keepParent "$app" "dist/${name}.zip"
-          ls -l dist
-
-      - name: Upload artifacts
-        uses: actions/upload-artifact@v7
-        with:
-          name: ${{ env.APP_NAME }}-${{ matrix.goos }}-${{ matrix.goarch }}
-          path: dist/*
-          if-no-files-found: error
-
-  release:
+  publish:
     name: publish release
-    needs: build
+    needs: [linux-amd64, windows-amd64, darwin-arm64]
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout

@@ -1,0 +1,93 @@
+# GitHub Actions — linux/amd64 pipeline.
+#
+# This file owns everything about the linux/amd64 target:
+#
+#   * CI on every push to main and on every pull request (gofmt / vet / test /
+#     a real CGO build against GTK4 + WebKitGTK 6.0, like the shipped binary).
+#   * The release build + packaging when `release.yml` calls it through
+#     `workflow_call` on a `v*` tag.
+#
+# Nothing here is coupled to the windows or darwin pipelines: each platform is
+# its own workflow file running on its own runner, so all three execute
+# concurrently and a failure in one never cancels the others.
+name: CI · linux/amd64
+
+on:
+  push:
+    branches: [main]
+    tags-ignore: ["**"]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  APP_NAME: ugate-dev-desktop
+  GOOS: linux
+  GOARCH: amd64
+  # Wails' Linux backend is cgo and links GTK4 + WebKitGTK 6.0 (`gtk4`/
+  # `webkitgtk-6.0` in pkg-config), which is also what `go vet` and `go test`
+  # need to compile the app package — so the dev headers are installed below.
+  CGO_ENABLED: "1"
+
+jobs:
+  linux-amd64:
+    name: gofmt + vet + test + build (linux/amd64)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Install Linux webview toolchain
+        run: |
+          SUDO=""
+          command -v sudo >/dev/null 2>&1 && SUDO=sudo
+          $SUDO apt-get update
+          $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            build-essential pkg-config libgtk-4-dev libwebkitgtk-6.0-dev
+
+      - name: gofmt
+        run: |
+          unformatted="$(gofmt -l . | sed '/^$/d')"
+          if [ -n "$unformatted" ]; then
+            echo "::error::these files need gofmt:"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: go test
+        run: go test ./... -count=1
+
+      - name: Build linux/amd64
+        run: |
+          set -euo pipefail
+          go build -tags production -trimpath -buildvcs=false \
+            -ldflags="-w -s" -o "bin/${APP_NAME}" .
+          test -f "bin/${APP_NAME}"
+
+      - name: Package (tar.gz)
+        run: |
+          set -euo pipefail
+          name="${APP_NAME}-${GOOS}-${GOARCH}"
+          mkdir -p dist
+          chmod +x "bin/${APP_NAME}"
+          tar -C bin -czf "dist/${name}.tar.gz" "${APP_NAME}"
+          ls -l dist
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.APP_NAME }}-${{ env.GOOS }}-${{ env.GOARCH }}
+          path: dist/*
+          if-no-files-found: error
