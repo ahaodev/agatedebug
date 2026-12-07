@@ -47,28 +47,36 @@ UI 是服务端渲染的 HTML 片段:Wails 的 asset server 直接挂载 `web.Se
 
 修改 SVG 后重复第 1 步即可。
 
-## CI / 发布(Forgejo Actions)
+## CI / 发布(GitHub Actions)
 
-工作流在 `.forgejo/workflows/`:
+仓库地址:<https://github.com/ahaodev/agatedebug>。工作流在 `.github/workflows/`:
 
 | 文件 | 触发 | 内容 |
 |------|------|------|
-| `ci.yml` | push 到 `main`、PR | `gofmt` / `go vet` / `go test`,Linux 原生构建(GTK+WebKitGTK),Windows 交叉构建 |
-| `release.yml` | 推送 `v*` 标签 | 在 Docker/Linux runner 上构建 linux/amd64(原生 CGO)与 windows/amd64(交叉编译)→ 打包 → 通过 API 创建 Forgejo release 并上传资产 + `checksums.txt` |
+| `ci.yml` | push 到 `main`、PR | `gofmt` / `go vet` / `go test`,Linux 原生构建(GTK4 + WebKitGTK 6.0),Windows 原生构建(`windows-latest`) |
+| `release.yml` | 推送 `v*` 标签 | 每个平台在各自 runner 上原生构建 → 打包 → 用 `GITHUB_TOKEN` + `gh release create` 发布 release 与 `checksums.txt` |
+
+发布产物:
+
+| 平台 | 文件 | 说明 |
+|------|------|------|
+| Linux x86_64 | `ugate-dev-desktop-linux-amd64.tar.gz` | 原生 CGO 构建,依赖系统 GTK4 + WebKitGTK 6.0 |
+| Windows x86_64 | `ugate-dev-desktop-windows-amd64.exe` | `CGO_ENABLED=0`,`-H windowsgui` |
+| macOS Apple Silicon | `ugate-dev-desktop-darwin-arm64.zip` | `.app` 包,已 ad-hoc 签名(未公证) |
 
 发版只需打标签推送:
 
 ```
 git tag v0.1.0
-git push ssh v0.1.0        # ssh = ssh://git@192.168.8.6:3222/ucorg/ugate-dev-desktop.git
+git push origin v0.1.0
 ```
 
 注意事项:
 
-- 只需要一个 Docker/Linux runner(`ubuntu-latest` 标签;改成你 runner 上实际的标签)。
-- macOS 不在 CI 里构建:Wails 的 darwin 后端是 Objective-C + Cocoa/WebKit,必须有真实的 macOS(Xcode)runner。在 Mac 上 `wails3 build` 后手动上传 `.app` 即可;以后有了 macOS runner,取消 `release.yml` 里 darwin 两行的注释就能自动发布。
-- 创建 release 用的是仓库 Actions 密钥 `ACCESS_TOKEN`(需 `write:repository` 权限);未配置时回退到工作流自带的 `secrets.GITHUB_TOKEN`。两者都没有写权限时发布 job 会 401/403。
-- 标签带 `-`(如 `v0.1.0-rc1`)会自动标记为 prerelease。
+- Linux 构建需要 GTK4/WebKitGTK 6.0 开发包(`libgtk-4-dev`、`libwebkitgtk-6.0-dev`);Wails 默认 Linux 后端不是 GTK3,`go vet` / `go test` 也要先装好这些头文件才能编译 app 包。
+- macOS 产物是 ad-hoc 签名(Apple Silicon 上能直接运行),但没有公证,首次打开仍需右键 → 打开,或 `xattr -dr com.apple.quarantine /Applications/UGate\ Dev\ Desktop.app`。要做真正的免提示分发,需加 Developer ID 证书与公证密钥,再调用 `wails3 tool sign --notarize`。
+- 发布用的是工作流自带的 `GITHUB_TOKEN`(`permissions: contents: write`),不需要额外配置 secret。
+- 标签带 `-`(如 `v0.1.0-rc1`)会自动标记为 prerelease;macOS 包的版本号会用标签覆盖 `Info.plist` 里的版本。
 
 ## 已知限制
 

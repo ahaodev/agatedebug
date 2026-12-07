@@ -1,14 +1,11 @@
-# Forgejo Actions — continuous integration.
+# GitHub Actions — continuous integration.
 #
 # Runs on every push to main and on every pull request:
 #   * gofmt / go vet / go test on Linux
 #   * a real Linux/amd64 build (CGO, GTK4 + WebKitGTK 6.0, like the shipped binary)
-#   * gofmt / go vet / go test and a real windows/amd64 build on a native Windows
-#     runner, so windows-only build tags are compiled by the real Windows
-#     toolchain instead of a cross-compiler.
-#
-# Runner labels used here are `ubuntu-latest` (Docker) and `windows` (native
-# Windows). Change `runs-on` if your runners register different labels.
+#   * gofmt / go vet / go test and a real windows/amd64 build on windows-latest,
+#     so windows-only build tags are compiled by the real Windows toolchain
+#     instead of a cross-compiler.
 #
 # Wails' Linux backend is cgo and links GTK4 + WebKitGTK 6.0 (`gtk4`/`webkitgtk-6.0`
 # in pkg-config), which is also what `go vet` and `go test` need to compile the
@@ -22,13 +19,16 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 env:
   APP_NAME: ugate-dev-desktop
 
 jobs:
   linux:
     name: vet + test + build (linux)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -69,16 +69,11 @@ jobs:
 
   windows:
     name: vet + test + build (windows)
-    runs-on: windows
+    runs-on: windows-latest
     env:
       # The Windows binary is built without cgo (see build/windows/Taskfile.yml),
       # so no MSVC/WebView2 SDK is needed on the runner.
       CGO_ENABLED: "0"
-    # Steps below use `shell: pwsh` on purpose: the runner writes each step to a
-    # .ps1 file and runs it, and Windows PowerShell 5.1 (`powershell`) is locked
-    # down by the default `Restricted` execution policy on client SKUs ("cannot
-    # be loaded because running scripts is disabled on this system"). PowerShell 7
-    # defaults to `RemoteSigned`, so locally created scripts run.
     steps:
       - name: Checkout
         uses: actions/checkout@v4
